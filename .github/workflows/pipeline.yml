@@ -1,0 +1,46 @@
+# Pierwsze uruchomienie z dni = 90 uzupełni braki z ostatnich 90 dni.
+# Starsze braki można uzupełnic przez scripts/backfill.py.
+
+name: Pobierz kursy NBP
+on:
+  workflow_dispatch:
+    inputs:
+      dni:
+        description: "Ile ostatnich dni pobrać (więcej = jednorazowe uzupełnienie zaległości)"
+        type: number
+        default: 10
+  schedule:
+    - cron: '20 13 * * 1-5'
+      timezone: 'Europe/Warsaw'
+
+permissions:
+  contents: write
+
+# Ręczny i planowy start zapisują te same pliki CSV.
+concurrency:
+  group: dane-nbp
+  cancel-in-progress: false
+
+jobs: 
+  pobierz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+            ref: ${{ github.ref }}
+
+      - name: Pobierz kursy (extract + transform)
+        env:
+          DNI: ${{ inputs.dni || 10 }}
+        # Brak notowań jest OK. Błąd pobierania blokuje commit.
+        run: python3 scripts/fetch_nbp.py --dni "$DNI" --scisle
+
+      - name: Zapisz w repozytorium (load)
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dane/ 
+          if git diff --cached --quiet; then echo "Brak nowych notowań"; exit 0; fi
+          git commit -m "Kursy NBP do $(tail -1 dane/eur.csv | cut -d, -f1)"
+          git pull --rebase
+          git push
