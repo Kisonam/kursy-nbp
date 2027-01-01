@@ -3,78 +3,111 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Kursy walut NBP i cena złota</title>
-  <meta name="description" content="Automatycznie aktualizowane średnie kursy walut NBP (tabela A) oraz cena złota z wykresami historycznymi.">
+  <title>Kursy walut NBP i cena złota · Tabela A</title>
+  <meta name="description" content="Średnie kursy walut obcych z tabeli A NBP (EUR, USD, CHF, GBP) oraz cena złota — codziennie aktualizowane zestawienie i wykresy historyczne.">
+  <meta name="theme-color" content="#f9f9f7">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="hero">
-    <div class="container">
-      <div class="hero-top">
-        <div>
-          <p class="eyebrow">Bezserwerowy potok danych · NBP API → GitHub Actions → GitHub Pages</p>
-          <h1>Kursy walut NBP i cena złota</h1>
-          <p class="subtitle">
-            Średnie kursy walut obcych z tabeli A oraz cena 1&nbsp;g złota (próby 1000)
-            Narodowego Banku Polskiego, aktualizowane automatycznie w dni robocze.
-          </p>
-        </div>
-        <div class="hero-actions">
-          <a class="btn btn-light" href="$repo_url" target="_blank" rel="noopener noreferrer">Repozytorium GitHub</a>
-          <a class="btn btn-outline" href="https://api.nbp.pl/" target="_blank" rel="noopener noreferrer">API NBP</a>
-        </div>
-      </div>
-      <div class="meta-bar" aria-label="Informacje o aktualizacji">
-        <div class="meta-item">
-          <span class="meta-label">Ostatnie notowanie NBP</span>
-          <strong class="meta-value">$data_notowania</strong>
-        </div>
-        <div class="meta-item">
-          <span class="meta-label">Zakres danych</span>
-          <strong class="meta-value">$zakres_danych</strong>
-        </div>
-        <div class="meta-item">
-          <span class="meta-label">Aktualizacja strony</span>
-          <strong class="meta-value">$data_aktualizacji</strong>
-        </div>
-        <div class="meta-item">
-          <span class="meta-label">Śledzone serie</span>
-          <strong class="meta-value">$liczba_serii</strong>
-        </div>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">NBP</span>
+        <span class="brand-text">Kursy średnie</span>
+      </a>
+
+      <nav class="topnav" aria-label="Sekcje strony">
+        <a class="topnav-link is-active" href="#notowania">Notowania</a>
+        <a class="topnav-link" href="#przeglad">Przegląd</a>
+        <a class="topnav-link" href="#tabela">Tabela</a>
+        <a class="topnav-link" href="#zloto">Złoto</a>
+        <a class="topnav-link" href="#waluty">Waluty</a>
+      </nav>
+
+      <div class="topbar-meta">
+        <span class="topbar-date mono">Tabela A · $data_notowania</span>
+        <a class="topbar-ext" href="$repo_url" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
       </div>
     </div>
   </header>
 
-  <main class="container">
-    <section class="section" aria-labelledby="sec-kpi">
-      <div class="section-head">
-        <h2 id="sec-kpi">Najnowsze notowania</h2>
-        <p class="section-desc">Ostatni opublikowany kurs średni oraz zmiana względem poprzedniego dnia notowań.</p>
+  <section id="top" class="masthead">
+    <div class="container masthead-inner">
+      <div class="masthead-main">
+        <h1>Kursy walut NBP i cena złota</h1>
+        <p class="masthead-lead">
+          Średnie kursy walut obcych publikowane w tabeli A Narodowego Banku Polskiego oraz notowania ceny 1&nbsp;g złota próby 1000 w złotych polskich.
+        </p>
       </div>
-      <div class="kpi-grid">
+      <dl class="masthead-meta">
+        <div class="masthead-meta-item">
+          <dt>Ostatnia tabela</dt>
+          <dd class="mono">$data_notowania</dd>
+        </div>
+        <div class="masthead-meta-item">
+          <dt>Zakres danych</dt>
+          <dd class="mono">$zakres_danych</dd>
+        </div>
+        <div class="masthead-meta-item">
+          <dt>Aktualizacja</dt>
+          <dd class="mono">$data_aktualizacji</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <main class="container main-content">
+    <!-- Unified Market Strip -->
+    <section id="notowania" class="block" aria-label="Najnowsze notowania">
+      <div class="market-strip">
         $karty_kpi
       </div>
     </section>
 
-    <section class="section" aria-labelledby="sec-tabela">
-      <div class="section-head">
-        <h2 id="sec-tabela">Tabela ostatnich kursów i statystyki okresu</h2>
-        <p class="section-desc">Wartości podane w złotych polskich (PLN). Zmiany przekraczające ±1% dziennie są dodatkowo wyróżnione.</p>
+    <!-- Primary Overview Workbench -->
+    <section id="przeglad" class="block" aria-labelledby="h-przeglad">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 id="h-przeglad">Przegląd historyczny</h2>
+            <p class="panel-sub">Porównanie przebiegu wszystkich śledzonych serii w pełnym oknie danych.</p>
+          </div>
+          <div class="tabs" role="tablist" aria-label="Widok wykresu zbiorczego">
+            <button type="button" class="tab is-active" role="tab" aria-selected="true" data-overview-tab="levels">Kursy walut (PLN)</button>
+            <button type="button" class="tab" role="tab" aria-selected="false" data-overview-tab="percent">Zmiana względna (%)</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          $wykresy_glowne
+        </div>
       </div>
-      <div class="card table-card">
-        <div class="table-wrap">
-          <table>
+    </section>
+
+    <!-- Financial Ledger Table -->
+    <section id="tabela" class="block" aria-labelledby="h-tabela">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 id="h-tabela">Zestawienie kursów i statystyki okresu</h2>
+            <p class="panel-sub">Kliknij nagłówek kolumny, aby posortować. Kliknij kurs, aby skopiować wartość.</p>
+          </div>
+          <a class="text-link" href="$repo_url/tree/main/dane" target="_blank" rel="noopener noreferrer">Pobierz dane CSV ↗</a>
+        </div>
+        <div class="table-scroll">
+          <table id="rates-table">
             <thead>
               <tr>
                 <th scope="col">Instrument</th>
-                <th scope="col">Ostatnia data</th>
-                <th scope="col" class="num">Ostatni kurs / cena</th>
-                <th scope="col" class="num">Zmiana dzienna</th>
-                <th scope="col" class="num">Zmiana dzienna (%)</th>
-                <th scope="col" class="num">Minimum</th>
-                <th scope="col" class="num">Maksimum</th>
-                <th scope="col" class="num">Średnia</th>
-                <th scope="col" class="num">Notowania</th>
+                <th scope="col">Data</th>
+                <th scope="col" class="num sortable" data-sort-col="2" data-sort-type="num">Kurs / cena</th>
+                <th scope="col" class="num sortable" data-sort-col="3" data-sort-type="num">Zmiana (PLN)</th>
+                <th scope="col" class="num sortable" data-sort-col="4" data-sort-type="num">Zmiana (%)</th>
+                <th scope="col" class="range-col">Pozycja w zakresie okresu</th>
+                <th scope="col" class="num sortable" data-sort-col="6" data-sort-type="num">Średnia</th>
+                <th scope="col" class="num sortable" data-sort-col="7" data-sort-type="num">Sesje</th>
               </tr>
             </thead>
             <tbody>
@@ -85,24 +118,22 @@
       </div>
     </section>
 
-    <section class="section" aria-labelledby="sec-przeglad">
-      <div class="section-head">
-        <h2 id="sec-przeglad">Wykresy zbiorcze za cały okres</h2>
-        <p class="section-desc">Porównanie poziomów kursów głównych walut oraz względnej zmiany procentowej wszystkich instrumentów od początku obserwacji.</p>
-      </div>
-      <div class="charts-overview">
-        $wykresy_glowne
-      </div>
-    </section>
-
+    <!-- Gold Dedicated Section -->
     $sekcja_zlota
 
-    <section class="section" aria-labelledby="sec-szczegoly">
-      <div class="section-head">
-        <h2 id="sec-szczegoly">Szczegółowe wykresy walut</h2>
-        <p class="section-desc">Przebieg notowań z zaznaczoną średnią, minimum, maksimum i ostatnią wartością.</p>
+    <!-- Individual Currencies Grid -->
+    <section id="waluty" class="block" aria-labelledby="h-waluty">
+      <div class="section-bar">
+        <div>
+          <h2 id="h-waluty">Szczegółowe wykresy walut</h2>
+          <p class="panel-sub">Notowania dzienne za cały okres wraz ze średnią oraz ekstremami.</p>
+        </div>
+        <div class="tabs" role="group" aria-label="Filtruj waluty">
+          <button type="button" class="tab is-active" data-filter-currency="all" aria-pressed="true">Wszystkie</button>
+          $przyciski_filtrow
+        </div>
       </div>
-      <div class="charts-grid">
+      <div id="currency-grid" class="currency-grid">
         $wykresy_walut
       </div>
     </section>
@@ -112,13 +143,32 @@
     <div class="container footer-inner">
       <p>
         Źródło danych: <a href="https://api.nbp.pl/" target="_blank" rel="noopener noreferrer">Narodowy Bank Polski (API NBP)</a>
-        — Tabela A średnich kursów walut obcych oraz notowania cen złota.
+        · Tabela A oraz ceny złota · Serie: <span class="mono">$liczba_serii</span>.
       </p>
-      <p class="footer-muted">
-        Strona wygenerowana automatycznie przez <code>scripts/generate_site.py</code> ·
-        <a href="$repo_url/tree/main/dane" target="_blank" rel="noopener noreferrer">Surowe pliki CSV</a>
-      </p>
+      <div class="footer-links">
+        <a href="$repo_url" target="_blank" rel="noopener noreferrer">Repozytorium</a>
+        <a href="$repo_url/blob/main/docs/kosztorys.md" target="_blank" rel="noopener noreferrer">Kosztorys chmurowy</a>
+        <a href="$repo_url/blob/main/notebooks/analiza_kursow.ipynb" target="_blank" rel="noopener noreferrer">Notatnik Colab</a>
+      </div>
     </div>
   </footer>
+
+  <!-- Full-resolution PNG viewer -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="lightbox-title">
+    <div class="lightbox-dialog">
+      <div class="lightbox-header">
+        <span id="lightbox-title" class="lightbox-title">Wykres</span>
+        <button id="lightbox-close" type="button" class="lightbox-close" aria-label="Zamknij">Zamknij (Esc)</button>
+      </div>
+      <div class="lightbox-stage">
+        <img id="lightbox-img" src="" alt="">
+      </div>
+    </div>
+  </div>
+
+  <!-- Subtle copy toast -->
+  <div id="copy-toast" class="copy-toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js" defer></script>
 </body>
 </html>
