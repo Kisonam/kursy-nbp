@@ -3,8 +3,9 @@
 
 Wczytuje pliki CSV z katalogu ``dane/`` (utworzone przez ``scripts/fetch_nbp.py``
 i ``scripts/backfill.py``), generuje minimalistyczne, redakcyjne wykresy PNG
-(``matplotlib``, 180 DPI) oraz buduje stronę ``index.html`` z paskiem notowań,
-sortowalną tabelą kursów ze wskaźnikiem pozycji w zakresie okresu i podglądem wykresów.
+(``matplotlib``, 180 DPI) oraz buduje stronę ``index.html`` z interaktywnymi wykresami,
+przelicznikiem, sortowalną tabelą kursów i historią notowań. Dane wykresów są osadzone
+w stronie, a kroje pisma i pliki CSV leżą obok niej, więc strona nie pobiera nic z zewnątrz.
 
 Domyślnie zapisuje gotową stronę do katalogu ``_site/`` (publikowanego jako artefakt
 GitHub Pages przez ``actions/deploy-pages``), dzięki czemu nie narusza plików
@@ -23,6 +24,7 @@ import argparse
 import datetime as dt
 import hashlib
 import html
+import json
 import shutil
 import sys
 from dataclasses import dataclass
@@ -51,7 +53,10 @@ DOMYSLNY_URL_REPO = "https://github.com/Kisonam/kursy-nbp"
 PROG_ALERTU_PROC = 1.0  # próg wyróżnienia dużej zmiany dziennej (%)
 WYKRES_DPI = 180
 
-# Paleta instytucjonalna (stonowana, redakcyjna)
+HISTORIA_WIDOCZNE = 10  # wiersze tabeli notowań widoczne od razu
+HISTORIA_MAKS = 60  # wiersze dostępne po rozwinięciu (pełne dane są w CSV)
+
+# Styl wykresów PNG
 TLO_WYKRESU = "#ffffff"
 SIATKA_Y = "#ecece7"
 OS_DOLNA = "#d4d4ce"
@@ -60,18 +65,35 @@ TEKST_LEGENDY = "#374151"
 
 METADANE_INSTRUMENTOW: Dict[str, Tuple[str, str, str, int, str]] = {
     # klucz: (kod, nazwa polska, jednostka, miejsca po przecinku, kolor hex)
-    "eur": ("EUR", "Euro", "PLN", 4, "#0f4c81"),
-    "usd": ("USD", "Dolar amerykański", "PLN", 4, "#0d7a5f"),
-    "chf": ("CHF", "Frank szwajcarski", "PLN", 4, "#6b4c9a"),
-    "gbp": ("GBP", "Funt szterling", "PLN", 4, "#b83b5e"),
+    "eur": ("EUR", "Euro", "PLN", 4, "#16558c"),
+    "usd": ("USD", "Dolar amerykański", "PLN", 4, "#29a288"),
+    "chf": ("CHF", "Frank szwajcarski", "PLN", 4, "#ec6d3d"),
+    "gbp": ("GBP", "Funt szterling", "PLN", 4, "#894ed6"),
     "czk": ("CZK", "Korona czeska", "PLN", 4, "#1e6f78"),
     "jpy": ("JPY", "Jen japoński", "PLN", 4, "#8c4a6b"),
     "nok": ("NOK", "Korona norweska", "PLN", 4, "#3b5998"),
     "sek": ("SEK", "Korona szwedzka", "PLN", 4, "#2f6f4e"),
-    ZLOTO: ("ZŁOTO", "Złoto (1 g, próba 1000)", "PLN/g", 2, "#9a6b16"),
+    ZLOTO: ("ZŁOTO", "Złoto (1 g, próba 1000)", "PLN/g", 2, "#8d5e00"),
 }
 
-KOLORY_ZAPASOWE: Tuple[str, ...] = ("#0f4c81", "#0d7a5f", "#6b4c9a", "#b83b5e", "#9a6b16")
+KOLORY_ZAPASOWE: Tuple[str, ...] = ("#16558c", "#29a288", "#ec6d3d", "#894ed6", "#8d5e00")
+
+
+# Te same serie na ciemnym tle. Obie palety (EUR, USD, CHF, GBP, złoto) są rozróżnialne
+# przy zaburzeniach widzenia barw; po zmianie koloru trzeba to sprawdzić ponownie.
+KOLORY_CIEMNE: Dict[str, str] = {
+    "eur": "#339fee",
+    "usd": "#1b825f",
+    "chf": "#d63a00",
+    "gbp": "#8347cf",
+    ZLOTO: "#ba9c20",
+}
+
+MIESIACE: Tuple[str, ...] = (
+    "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca",
+    "lipca", "sierpnia", "września", "października", "listopada", "grudnia",
+)
+DNI_TYGODNIA: Tuple[str, ...] = ("pn.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz.")
 
 
 # --------------------------------------------------------------------------- model danych
@@ -156,11 +178,11 @@ def aktualny_czas_pl() -> str:
     if ZoneInfo is not None:
         try:
             teraz = dt.datetime.now(ZoneInfo("Europe/Warsaw"))
-            return teraz.strftime("%Y-%m-%d %H:%M %Z")
+            return f"{data_slownie(teraz.date())}, {teraz:%H:%M}"
         except Exception:
             pass
     teraz = dt.datetime.now(dt.timezone.utc)
-    return teraz.strftime("%Y-%m-%d %H:%M UTC")
+    return f"{data_slownie(teraz.date())}, {teraz:%H:%M} UTC"
 
 
 def _kolejnosc_plikow(katalog_danych: Path) -> List[Path]:
@@ -287,7 +309,7 @@ def _stylizuj_os_redakcyjnie(ax, mdates, mticker, format_y: str, maks_etykiet_x:
 
     ax.xaxis.set_major_locator(mdates.AutoDateLocator(minticks=4, maxticks=maks_etykiet_x))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m.%y"))
-    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter(format_y))
+    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: (format_y % v).replace(".", ",")))
     ax.margins(x=0.02)
 
 
@@ -457,73 +479,106 @@ def rysuj_wykres_pojedynczy(seria: SeriaDanych, sciezka: Path, szeroki: bool = F
     plt.close(fig)
 
 
-# --------------------------------------------------------------------------- generowanie HTML + Sparklines
+# --------------------------------------------------------------------------- generowanie HTML
+
+
+def _e(tekst: object) -> str:
+    return html.escape(str(tekst))
+
+
+def data_slownie(data: dt.date) -> str:
+    """Data w pełnym zapisie, np. ``31 grudnia 2026``."""
+    return f"{data.day} {MIESIACE[data.month - 1]} {data.year}"
+
+
+def data_krotko(data: dt.date) -> str:
+    """Data w zapisie liczbowym, np. ``31.12.2026``."""
+    return data.strftime("%d.%m.%Y")
+
+
+def _buduj_style_serii(serie: Sequence[SeriaDanych]) -> str:
+    """Kolory serii jako zmienne CSS: osobny zestaw dla jasnego i ciemnego motywu."""
+    jasne = "".join(f"--s-{s.klucz}:{s.kolor};" for s in serie)
+    ciemne = "".join(f"--s-{s.klucz}:{KOLORY_CIEMNE.get(s.klucz, s.kolor)};" for s in serie)
+    return f":root{{{jasne}}}:root[data-theme=dark]{{{ciemne}}}"
+
+
+def _buduj_dane_json(serie: Sequence[SeriaDanych]) -> str:
+    """Dane wykresów osadzane w stronie (działa także po otwarciu pliku z dysku)."""
+    dane = [
+        {
+            "klucz": s.klucz,
+            "kod": s.kod,
+            "nazwa": s.nazwa,
+            "jednostka": s.jednostka,
+            "miejsca": s.miejsca,
+            "zloto": s.czy_zloto,
+            "daty": [d.isoformat() for d in s.daty],
+            "wartosci": [float(w) for w in s.wartosci],
+        }
+        for s in serie
+    ]
+    # "<" jest kodowane, żeby treść danych nie mogła zamknąć znacznika <script>.
+    return json.dumps(dane, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
 
 
 def _buduj_sparkline_svg(seria: SeriaDanych, maks_punktow: int = 30) -> str:
-    """Minimalistyczny, cienki wykres trendu SVG (ostatnie 30 sesji)."""
+    """Cienka linia trendu SVG z ostatnich 30 sesji."""
     wartosci = [float(w) for w in seria.wartosci[-maks_punktow:]]
-    szer = 160.0
-    wys = 28.0
-    pad_y = 4.0
-
     if len(wartosci) == 1:
-        punkty = [(0.0, wys / 2.0), (szer, wys / 2.0)]
-    else:
-        ymin = min(wartosci)
-        ymax = max(wartosci)
-        zakres = (ymax - ymin) or 1.0
-        krok_x = szer / (len(wartosci) - 1)
-        punkty = [
-            (
-                i * krok_x,
-                wys - pad_y - ((v - ymin) / zakres) * (wys - 2 * pad_y),
-            )
-            for i, v in enumerate(wartosci)
-        ]
-
-    punkty_linii = " ".join(f"{x:.1f},{y:.1f}" for x, y in punkty)
-    ost_x, ost_y = punkty[-1]
-    kolor = html.escape(seria.kolor)
-
+        wartosci = wartosci * 2
+    szer, wys, margines = 120.0, 32.0, 3.0
+    ymin, ymax = min(wartosci), max(wartosci)
+    zakres = (ymax - ymin) or 1.0
+    krok = szer / (len(wartosci) - 1)
+    punkty = " ".join(
+        f"{i * krok:.1f},{wys - margines - (v - ymin) / zakres * (wys - 2 * margines):.1f}"
+        for i, v in enumerate(wartosci)
+    )
     return (
-        f'<svg class="sparkline" viewBox="0 0 {int(szer)} {int(wys)}" preserveAspectRatio="none" aria-hidden="true">'
-        f'  <polyline points="{punkty_linii}" fill="none" stroke="{kolor}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
-        f'  <circle cx="{ost_x:.1f}" cy="{ost_y:.1f}" r="2.4" fill="{kolor}"/>'
-        f'</svg>'
+        f'<svg class="spark" viewBox="0 0 {szer:.0f} {wys:.0f}" preserveAspectRatio="none" aria-hidden="true">'
+        f'<polyline points="{punkty}" style="stroke:var(--s-{_e(seria.klucz)})"/></svg>'
     )
 
 
-def _buduj_pasek_notowan(serie: Sequence[SeriaDanych]) -> str:
-    fragmenty: List[str] = []
-    for s in serie:
-        wartosc_txt = html.escape(formatuj_liczbe(s.ostatnia_wartosc, s.miejsca))
-        zmiana_proc_txt, klasa_chg, czy_alert = formatuj_zmiane_procentowa(s.zmiana_procentowa)
-        alert_html = '<span class="chg-alert" title="Zmiana dzienna przekroczyła 1%">&gt;1%</span>' if czy_alert else ""
-        spark_svg = _buduj_sparkline_svg(s)
-        href = f"#chart-{html.escape(s.klucz)}"
+def _buduj_zmiane(seria: SeriaDanych) -> str:
+    """Dzienna zmiana procentowa ze strzałką; kierunek nie jest przekazywany samym kolorem."""
+    tekst, klasa, _ = formatuj_zmiane_procentowa(seria.zmiana_procentowa)
+    kierunek = klasa.replace("chg-", "")
+    return f'<span class="delta {kierunek}">{_e(tekst)}</span>'
 
-        fragmenty.append(
-            f'<a class="ticker-cell" href="{href}" data-jump-series="{html.escape(s.klucz)}">'
-            f'  <div class="ticker-top">'
-            f'    <span class="ticker-code-wrap">'
-            f'      <span class="swatch" style="background:{html.escape(s.kolor)};"></span>'
-            f'      <span class="ticker-code">{html.escape(s.kod)}</span>'
-            f'    </span>'
-            f'    <span class="ticker-name" title="{html.escape(s.nazwa)}">{html.escape(s.nazwa)}</span>'
-            f'  </div>'
-            f'  <div class="ticker-price-row">'
-            f'    <span class="ticker-price">{wartosc_txt}</span>'
-            f'    <span class="ticker-unit">{html.escape(s.jednostka)}</span>'
-            f'  </div>'
-            f'  <div class="ticker-spark">{spark_svg}</div>'
-            f'  <div class="ticker-bottom">'
-            f'    <span><span class="chg {klasa_chg}">{html.escape(zmiana_proc_txt)}</span>{alert_html}</span>'
-            f'    <span class="ticker-date">{html.escape(s.ostatnia_data.isoformat())}</span>'
-            f'  </div>'
-            f'</a>'
+
+def _buduj_alert(seria: SeriaDanych) -> str:
+    _, _, czy_alert = formatuj_zmiane_procentowa(seria.zmiana_procentowa)
+    if not czy_alert:
+        return ""
+    prog = f"{PROG_ALERTU_PROC:g}".replace(".", ",")
+    return f'<span class="flag" title="Zmiana dzienna przekroczyła {prog}%">ponad {prog}%</span>'
+
+
+def _buduj_kafelki(serie: Sequence[SeriaDanych]) -> str:
+    """Kafelki kursów: jednocześnie podsumowanie dnia i przełącznik głównego wykresu."""
+    najnowsza = max(s.ostatnia_data for s in serie)
+    wynik: List[str] = []
+    for i, s in enumerate(serie):
+        # Datę pokazujemy tylko wtedy, gdy seria jest starsza niż reszta.
+        opozniona = (
+            f'<span class="tile-stale">z {data_krotko(s.ostatnia_data)}</span>' if s.ostatnia_data < najnowsza else ""
         )
-    return "\n        ".join(fragmenty)
+        nazwa = "1 g, próba 1000" if s.czy_zloto else s.nazwa
+        kod = "Złoto" if s.czy_zloto else s.kod
+        wynik.append(
+            f'<button type="button" class="tile" role="tab" id="tab-{_e(s.klucz)}" data-series="{_e(s.klucz)}" '
+            f'aria-selected="{"true" if i == 0 else "false"}" aria-controls="panel-wykres" tabindex="{0 if i == 0 else -1}">'
+            f'<span class="tile-id"><i class="dot" style="background:var(--s-{_e(s.klucz)})"></i>'
+            f'<b>{_e(kod)}</b><span class="tile-name">{_e(nazwa)}</span></span>'
+            f'<span class="tile-price">{_e(formatuj_liczbe(s.ostatnia_wartosc, s.miejsca))}'
+            f'<small>{_e(s.jednostka)}</small></span>'
+            f'<span class="tile-foot">{_buduj_zmiane(s)}{_buduj_alert(s)}{opozniona}</span>'
+            f"{_buduj_sparkline_svg(s)}"
+            f"</button>"
+        )
+    return "\n          ".join(wynik)
 
 
 def _buduj_wiersze_tabeli(serie: Sequence[SeriaDanych]) -> str:
@@ -531,88 +586,92 @@ def _buduj_wiersze_tabeli(serie: Sequence[SeriaDanych]) -> str:
     for s in serie:
         min_data, min_val = s.minimum
         max_data, max_val = s.maksimum
-        zmiana_kwota_txt, klasa_delta = formatuj_zmiane_bezwzgledna(s.zmiana_bezwzgledna, s.miejsca)
-        zmiana_proc_txt, klasa_chg, czy_alert = formatuj_zmiane_procentowa(s.zmiana_procentowa)
-        alert_html = '<span class="chg-alert">&gt;1%</span>' if czy_alert else ""
-
-        wartosc_txt = formatuj_liczbe(s.ostatnia_wartosc, s.miejsca)
-        kopiuj_val = format(s.ostatnia_wartosc, "f")
-        kopiuj_label = f"{s.kod}: {wartosc_txt} {s.jednostka}"
-
-        sort_kurs = f"{float(s.ostatnia_wartosc):.6f}"
-        sort_delta = f"{float(s.zmiana_bezwzgledna):.6f}" if s.zmiana_bezwzgledna is not None else "0"
+        zmiana_kwota, _ = formatuj_zmiane_bezwzgledna(s.zmiana_bezwzgledna, s.miejsca)
+        kurs = formatuj_liczbe(s.ostatnia_wartosc, s.miejsca)
+        min_txt = formatuj_liczbe(min_val, s.miejsca)
+        max_txt = formatuj_liczbe(max_val, s.miejsca)
         sort_proc = f"{s.zmiana_procentowa:.6f}" if s.zmiana_procentowa is not None else "0"
-        sort_srednia = f"{float(s.srednia):.6f}"
-        pozycja = f"{s.pozycja_w_zakresie:.1f}"
-
+        kod = "Złoto" if s.czy_zloto else s.kod
+        nazwa = "1 g, próba 1000" if s.czy_zloto else s.nazwa
         wiersze.append(
             f"<tr>"
-            f'  <td>'
-            f'    <div class="inst-cell">'
-            f'      <span class="swatch" style="background:{html.escape(s.kolor)};"></span>'
-            f'      <div>'
-            f'        <span class="inst-code">{html.escape(s.kod)}</span>'
-            f'        <span class="inst-name">{html.escape(s.nazwa)}</span>'
-            f'      </div>'
-            f'    </div>'
-            f'  </td>'
-            f'  <td class="mono">{html.escape(s.ostatnia_data.isoformat())}</td>'
-            f'  <td class="num" data-sort-val="{sort_kurs}">'
-            f'    <button type="button" class="copy-rate" data-copy-value="{html.escape(kopiuj_val)}" data-copy-label="{html.escape(kopiuj_label)}" title="Kliknij, aby skopiować">'
-            f'      {html.escape(wartosc_txt)} <span class="ticker-unit">{html.escape(s.jednostka)}</span>'
-            f'    </button>'
-            f'  </td>'
-            f'  <td class="num {klasa_delta}" data-sort-val="{sort_delta}">{html.escape(zmiana_kwota_txt)}</td>'
-            f'  <td class="num" data-sort-val="{sort_proc}"><span class="chg {klasa_chg}">{html.escape(zmiana_proc_txt)}</span>{alert_html}</td>'
-            f'  <td class="range-col">'
-            f'    <div class="range-widget" title="Minimum: {html.escape(formatuj_liczbe(min_val, s.miejsca))} ({min_data.isoformat()}) · Maksimum: {html.escape(formatuj_liczbe(max_val, s.miejsca))} ({max_data.isoformat()})">'
-            f'      <div class="range-track">'
-            f'        <div class="range-fill" style="width:{pozycja}%; background:{html.escape(s.kolor)};"></div>'
-            f'        <div class="range-marker" style="left:{pozycja}%; background:{html.escape(s.kolor)};"></div>'
-            f'      </div>'
-            f'      <div class="range-labels">'
-            f'        <span>{html.escape(formatuj_liczbe(min_val, s.miejsca))}</span>'
-            f'        <span>{html.escape(formatuj_liczbe(max_val, s.miejsca))}</span>'
-            f'      </div>'
-            f'    </div>'
-            f'  </td>'
-            f'  <td class="num" data-sort-val="{sort_srednia}">{html.escape(formatuj_liczbe(s.srednia, s.miejsca))}</td>'
-            f'  <td class="num" data-sort-val="{s.liczba_notowan}">{s.liczba_notowan}</td>'
+            f'<th scope="row" data-sort-val="{_e(kod)}"><span class="inst"><i class="dot" style="background:var(--s-{_e(s.klucz)})"></i>'
+            f"<span><b>{_e(kod)}</b><small>{_e(nazwa)}</small></span></span></th>"
+            f'<td class="num" data-label="Kurs" data-sort-val="{float(s.ostatnia_wartosc):.6f}">'
+            f'<button type="button" class="copy" data-copy-value="{_e(kurs)}" data-copy-label="{_e(f"{kod} {kurs}")}" '
+            f'title="Kopiuj kurs" aria-label="Kopiuj kurs {_e(kod)}: {_e(kurs)} {_e(s.jednostka)}">'
+            f"{_e(kurs)}<small>{_e(s.jednostka)}</small></button></td>"
+            f'<td class="num" data-label="Zmiana dzienna" data-sort-val="{sort_proc}">'
+            f'<span class="chg">{_buduj_zmiane(s)}<small>{_e(zmiana_kwota)}</small></span></td>'
+            f'<td class="range-cell" data-label="Zakres w okresie" data-sort-val="{s.pozycja_w_zakresie:.2f}">'
+            f'<span class="range" title="Minimum {min_data:%d.%m.%Y}, maksimum {max_data:%d.%m.%Y}">'
+            f"<span>{_e(min_txt)}</span>"
+            f'<span class="range-track"><i style="left:{s.pozycja_w_zakresie:.1f}%;background:var(--s-{_e(s.klucz)})"></i></span>'
+            f"<span>{_e(max_txt)}</span></span></td>"
+            f'<td class="num" data-label="Średnia" data-sort-val="{float(s.srednia):.6f}">{_e(formatuj_liczbe(s.srednia, s.miejsca))}</td>'
+            f'<td class="num" data-label="Notowanie z">{data_krotko(s.ostatnia_data)}</td>'
+            f'<td class="num" data-label="Sesje" data-sort-val="{s.liczba_notowan}">{s.liczba_notowan}</td>'
+            f'<td class="file"><a href="dane/{_e(s.klucz)}.csv" download aria-label="Pobierz CSV: {_e(kod)}">CSV</a></td>'
             f"</tr>"
         )
     return "\n              ".join(wiersze)
 
 
-def _hash_pliku(sciezka: Path) -> str:
-    """Krótki skrót SHA-256 pliku do unieważniania pamięci podręcznej przeglądarki (?v=...)."""
-    return hashlib.sha256(sciezka.read_bytes()).hexdigest()[:8]
+def _buduj_historie(serie: Sequence[SeriaDanych]) -> Tuple[str, str, int]:
+    """Zwraca ``(nagłówki, wiersze, liczba_sesji)`` tabeli ostatnich notowań (od najnowszych)."""
+    mapy = [dict(zip(s.daty, s.wartosci)) for s in serie]
+    poprzednie = [dict(zip(s.daty[1:], s.wartosci)) for s in serie]
+    daty = sorted({d for s in serie for d in s.daty}, reverse=True)[:HISTORIA_MAKS]
 
-
-def _buduj_panel_wykresu_serii(seria: SeriaDanych, sciezka_rel: str, alt: str, lazy: bool = True) -> str:
-    loading_attr = ' loading="lazy"' if lazy else ""
-    zmiana_proc_txt, klasa_chg, _ = formatuj_zmiane_procentowa(seria.zmiana_procentowa)
-    tytul = f"{seria.kod} — {seria.nazwa}"
-    ostatni_txt = f"{formatuj_liczbe(seria.ostatnia_wartosc, seria.miejsca)} {seria.jednostka}"
-
-    return (
-        f'<article id="chart-{html.escape(seria.klucz)}" class="chart-panel" data-currency-card="{html.escape(seria.klucz)}">'
-        f'  <div class="chart-panel-head">'
-        f'    <div class="chart-panel-title">'
-        f'      <span class="swatch" style="background:{html.escape(seria.kolor)};"></span>'
-        f'      <h3>{html.escape(tytul)}</h3>'
-        f'    </div>'
-        f'    <div class="chart-panel-right">'
-        f'      <span class="chart-stat">{html.escape(ostatni_txt)}</span>'
-        f'      <span class="chg {klasa_chg}">{html.escape(zmiana_proc_txt)}</span>'
-        f'    </div>'
-        f'  </div>'
-        f'  <div class="chart-panel-body">'
-        f'    <button type="button" class="chart-trigger" data-zoom-src="{html.escape(sciezka_rel)}" data-zoom-title="{html.escape(tytul)}" aria-label="Powiększ wykres: {html.escape(tytul)}">'
-        f'      <img class="chart-img" src="{html.escape(sciezka_rel)}" alt="{html.escape(alt)}"{loading_attr}>'
-        f'    </button>'
-        f'  </div>'
-        f'</article>'
+    naglowki = "".join(
+        f'<th scope="col" class="num">{_e("Złoto" if s.czy_zloto else s.kod)}<small>{_e(s.jednostka)}</small></th>'
+        for s in serie
     )
+    wiersze: List[str] = []
+    for i, d in enumerate(daty):
+        komorki: List[str] = []
+        for s, mapa, pop in zip(serie, mapy, poprzednie):
+            wartosc = mapa.get(d)
+            if wartosc is None:
+                komorki.append('<td class="num">—</td>')
+                continue
+            przed = pop.get(d)
+            kierunek = "flat" if przed is None or przed == wartosc else ("up" if wartosc > przed else "down")
+            komorki.append(
+                f'<td class="num"><span class="tick {kierunek}">{_e(formatuj_liczbe(wartosc, s.miejsca))}</span></td>'
+            )
+        ukryty = ' class="extra" hidden' if i >= HISTORIA_WIDOCZNE else ""
+        wiersze.append(
+            f'<tr{ukryty}><th scope="row"><time datetime="{d.isoformat()}">{data_krotko(d)}</time>'
+            f"<small>{DNI_TYGODNIA[d.weekday()]}</small></th>{''.join(komorki)}</tr>"
+        )
+    return naglowki, "\n              ".join(wiersze), len(daty)
+
+
+def _buduj_opcje_walut(serie: Sequence[SeriaDanych]) -> str:
+    return "".join(
+        f'<option value="{_e(s.klucz)}">{_e("Złoto (g)" if s.czy_zloto else s.kod)}</option>' for s in serie
+    )
+
+
+def _hash_pliku(sciezka: Path) -> str:
+    """Krótki skrót SHA-256 pliku do unieważniania pamięci podręcznej przeglądarki."""
+    return hashlib.sha256(sciezka.read_bytes()).hexdigest()[:8] if sciezka.exists() else "1"
+
+
+def _kopiuj_zasoby(katalog_szablonow: Path, katalog_danych: Path, katalog_wyjscia: Path, serie: Sequence[SeriaDanych]) -> None:
+    """Kopiuje style, skrypt, kroje pisma i pliki CSV obok strony (bez zewnętrznych zależności)."""
+    pary = [(katalog_szablonow / n, katalog_wyjscia / n) for n in ("style.css", "app.js")]
+    pary += [(p, katalog_wyjscia / "fonts" / p.name) for p in sorted((katalog_szablonow / "fonts").glob("*.*"))]
+    pary += [
+        (p, katalog_wyjscia / "dane" / p.name.lower())
+        for p in _kolejnosc_plikow(katalog_danych)
+        if p.stem.lower() in {s.klucz for s in serie}
+    ]
+    for zrodlo, cel in pary:
+        if zrodlo.exists() and zrodlo.resolve() != cel.resolve():
+            cel.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(zrodlo, cel)
 
 
 def generuj_strone(
@@ -621,142 +680,64 @@ def generuj_strone(
     katalog_szablonow: Path = KATALOG_SZABLONOW_DOMYSLNY,
     repo_url: str = DOMYSLNY_URL_REPO,
 ) -> int:
-    """Generuje wykresy PNG oraz ``index.html``, ``style.css`` i ``app.js`` w ``katalog_wyjscia``.
+    """Generuje stronę i wykresy PNG w ``katalog_wyjscia``.
 
-    Zapisuje wyłącznie własne pliki (``index.html``, ``style.css``, ``app.js`` i ``wykresy/*.png``),
-    nie usuwając innych plików istniejących w katalogu docelowym.
+    Zapisuje wyłącznie własne pliki (``index.html``, ``style.css``, ``app.js``, ``fonts/``,
+    ``dane/*.csv`` i ``wykresy/*.png``), nie usuwając innych plików w katalogu docelowym.
     """
+    katalog_danych = Path(katalog_danych)
     serie = wczytaj_serie(katalog_danych)
     if not serie:
         print(f"Błąd: brak poprawnych plików CSV w katalogu {katalog_danych}", file=sys.stderr)
         return 1
 
     waluty = [s for s in serie if not s.czy_zloto]
-    zloto = next((s for s in serie if s.czy_zloto), None)
-
     katalog_wyjscia = Path(katalog_wyjscia)
     katalog_wykresow = katalog_wyjscia / "wykresy"
     katalog_wykresow.mkdir(parents=True, exist_ok=True)
 
-    wykresy_glowne_html: List[str] = []
+    # Wykresy PNG: do pobrania oraz jako wersja strony bez JavaScriptu.
     if waluty:
-        plik_waluty = katalog_wykresow / "waluty_wszystkie.png"
-        rysuj_wykres_walut(waluty, plik_waluty)
-        src_waluty = f"wykresy/waluty_wszystkie.png?v={_hash_pliku(plik_waluty)}"
-        kody_walut = ", ".join(s.kod for s in waluty)
-        wykresy_glowne_html.append(
-            '<div class="overview-pane" data-overview-pane="levels">\n'
-            '            <div class="overview-bar">\n'
-            f'              <span class="overview-note">Średnie kursy NBP (Tabela A) w PLN · {html.escape(kody_walut)}</span>\n'
-            f'              <button type="button" class="zoom-action" data-zoom-src="{src_waluty}" data-zoom-title="Kursy średnie walut NBP ({html.escape(kody_walut)})">Powiększ ⤢</button>\n'
-            '            </div>\n'
-            f'            <button type="button" class="chart-trigger" data-zoom-src="{src_waluty}" data-zoom-title="Kursy średnie walut NBP ({html.escape(kody_walut)})">\n'
-            f'              <img class="chart-img" src="{src_waluty}" alt="Wykres średnich kursów walut NBP: {html.escape(kody_walut)}">\n'
-            '            </button>\n'
-            '          </div>'
-        )
-
-    plik_zmiany = katalog_wykresow / "zmiana_procentowa.png"
-    rysuj_wykres_zmian_procentowych(serie, plik_zmiany)
-    src_zmiany = f"wykresy/zmiana_procentowa.png?v={_hash_pliku(plik_zmiany)}"
-    ukryj_procent = " hidden" if waluty else ""
-    wykresy_glowne_html.append(
-        f'<div class="overview-pane" data-overview-pane="percent"{ukryj_procent}>\n'
-        '            <div class="overview-bar">\n'
-        '              <span class="overview-note">Skumulowana zmiana procentowa od pierwszego notowania (0% = początek okresu)</span>\n'
-        f'              <button type="button" class="zoom-action" data-zoom-src="{src_zmiany}" data-zoom-title="Zmiana procentowa od początku okresu (waluty i złoto)">Powiększ ⤢</button>\n'
-        '            </div>\n'
-        f'            <button type="button" class="chart-trigger" data-zoom-src="{src_zmiany}" data-zoom-title="Zmiana procentowa od początku okresu (waluty i złoto)">\n'
-        f'              <img class="chart-img" src="{src_zmiany}" alt="Wykres zmiany procentowej kursów walut i złota NBP">\n'
-        '            </button>\n'
-        '          </div>'
+        rysuj_wykres_walut(waluty, katalog_wykresow / "waluty_wszystkie.png")
+    rysuj_wykres_zmian_procentowych(serie, katalog_wykresow / "zmiana_procentowa.png")
+    for s in serie:
+        rysuj_wykres_pojedynczy(s, katalog_wykresow / f"{s.klucz}.png", szeroki=True)
+    obrazy_zapasowe = "".join(
+        f'<img src="wykresy/{_e(s.klucz)}.png" alt="Wykres: {_e(s.nazwa)}">' for s in serie
     )
-
-    sekcja_zlota_html = ""
-    if zloto is not None:
-        plik_zloto = katalog_wykresow / f"{zloto.klucz}.png"
-        rysuj_wykres_pojedynczy(zloto, plik_zloto, szeroki=True)
-        src_zloto = f"wykresy/{html.escape(zloto.klucz)}.png?v={_hash_pliku(plik_zloto)}"
-        zmiana_z_txt, klasa_z, _ = formatuj_zmiane_procentowa(zloto.zmiana_procentowa)
-        ostatnia_z = f"{formatuj_liczbe(zloto.ostatnia_wartosc, zloto.miejsca)} {zloto.jednostka}"
-        sekcja_zlota_html = (
-            '<section id="zloto" class="block" aria-labelledby="h-zloto">\n'
-            f'      <article id="chart-{html.escape(zloto.klucz)}" class="panel">\n'
-            '        <div class="panel-head">\n'
-            '          <div>\n'
-            f'            <h2 id="h-zloto">{html.escape(zloto.nazwa)}</h2>\n'
-            f'            <p class="panel-sub">{zloto.pierwsza_data.isoformat()} – {zloto.ostatnia_data.isoformat()} · {zloto.liczba_notowan} sesji NBP</p>\n'
-            '          </div>\n'
-            '          <div class="chart-panel-right">\n'
-            f'            <span class="chart-stat">{html.escape(ostatnia_z)}</span>\n'
-            f'            <span class="chg {klasa_z}">{html.escape(zmiana_z_txt)}</span>\n'
-            f'            <button type="button" class="zoom-action" data-zoom-src="{src_zloto}" data-zoom-title="{html.escape(zloto.nazwa)}">Powiększ ⤢</button>\n'
-            '          </div>\n'
-            '        </div>\n'
-            '        <div class="panel-body">\n'
-            f'          <button type="button" class="chart-trigger" data-zoom-src="{src_zloto}" data-zoom-title="{html.escape(zloto.nazwa)}">\n'
-            f'            <img class="chart-img" src="{src_zloto}" alt="Wykres ceny 1 g złota NBP za cały okres" loading="lazy">\n'
-            '          </button>\n'
-            '        </div>\n'
-            '      </article>\n'
-            '    </section>'
-        )
-
-    przyciski_filtrow_html: List[str] = []
-    wykresy_walut_html: List[str] = []
-    for s in waluty:
-        plik_waluty = katalog_wykresow / f"{s.klucz}.png"
-        rysuj_wykres_pojedynczy(s, plik_waluty, szeroki=False)
-        src_serii = f"wykresy/{s.klucz}.png?v={_hash_pliku(plik_waluty)}"
-        przyciski_filtrow_html.append(
-            f'<button type="button" class="tab" data-filter-currency="{html.escape(s.klucz)}" aria-pressed="false">'
-            f"{html.escape(s.kod)}</button>"
-        )
-        wykresy_walut_html.append(
-            _buduj_panel_wykresu_serii(
-                s,
-                src_serii,
-                f"Wykres kursu średniego {s.kod} ({s.nazwa}) w PLN",
-                lazy=True,
-            )
-        )
 
     katalog_szablonow = Path(katalog_szablonow)
     szablon = Template((katalog_szablonow / "index.html").read_text(encoding="utf-8"))
-    css_hash = _hash_pliku(katalog_szablonow / "style.css") if (katalog_szablonow / "style.css").exists() else "1"
-    js_hash = _hash_pliku(katalog_szablonow / "app.js") if (katalog_szablonow / "app.js").exists() else "1"
 
-    najstarsza_data = min(s.pierwsza_data for s in serie)
-    najnowsza_data = max(s.ostatnia_data for s in serie)
+    najstarsza = min(s.pierwsza_data for s in serie)
+    najnowsza = max(s.ostatnia_data for s in serie)
+    naglowki_historii, wiersze_historii, liczba_sesji = _buduj_historie(serie)
 
     tresc_html = szablon.substitute(
-        repo_url=html.escape(repo_url.rstrip("/")),
-        css_hash=css_hash,
-        js_hash=js_hash,
-        data_notowania=html.escape(najnowsza_data.isoformat()),
-        zakres_danych=html.escape(f"{najstarsza_data.isoformat()} – {najnowsza_data.isoformat()}"),
-        data_aktualizacji=html.escape(aktualny_czas_pl()),
-        liczba_serii=html.escape(", ".join(s.kod for s in serie)),
-        karty_kpi=_buduj_pasek_notowan(serie),
+        repo_url=_e(repo_url.rstrip("/")),
+        css_hash=_hash_pliku(katalog_szablonow / "style.css"),
+        js_hash=_hash_pliku(katalog_szablonow / "app.js"),
+        style_serii=_buduj_style_serii(serie),
+        data_notowania=_e(data_slownie(najnowsza)),
+        data_notowania_iso=najnowsza.isoformat(),
+        zakres_danych=_e(f"{data_krotko(najstarsza)}–{data_krotko(najnowsza)}"),
+        data_aktualizacji=_e(aktualny_czas_pl()),
+        kafelki=_buduj_kafelki(serie),
+        pierwsza_seria=_e(serie[0].klucz),
+        opcje_walut=_buduj_opcje_walut(serie),
         wiersze_tabeli=_buduj_wiersze_tabeli(serie),
-        wykresy_glowne="\n          ".join(wykresy_glowne_html),
-        sekcja_zlota=sekcja_zlota_html,
-        przyciski_filtrow="\n          ".join(przyciski_filtrow_html),
-        wykresy_walut="\n        ".join(wykresy_walut_html),
+        naglowki_historii=naglowki_historii,
+        wiersze_historii=wiersze_historii,
+        liczba_sesji=liczba_sesji,
+        obrazy_zapasowe=obrazy_zapasowe,
+        dane_json=_buduj_dane_json(serie),
     )
-
     (katalog_wyjscia / "index.html").write_text(tresc_html, encoding="utf-8")
-
-    for nazwa_zasobu in ("style.css", "app.js"):
-        zrodlo = katalog_szablonow / nazwa_zasobu
-        if zrodlo.exists():
-            cel = katalog_wyjscia / nazwa_zasobu
-            if zrodlo.resolve() != cel.resolve():
-                shutil.copyfile(zrodlo, cel)
+    _kopiuj_zasoby(katalog_szablonow, katalog_danych, katalog_wyjscia, serie)
 
     print(
         f"Wygenerowano stronę w {katalog_wyjscia}: "
-        f"{len(serie)} serii (dane do {najnowsza_data.isoformat()}), "
+        f"{len(serie)} serii (dane do {najnowsza.isoformat()}), "
         f"{len(list(katalog_wykresow.glob('*.png')))} wykresów PNG."
     )
     return 0

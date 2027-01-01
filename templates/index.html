@@ -2,173 +2,199 @@
 <html lang="pl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Kursy walut NBP i cena złota · Tabela A</title>
-  <meta name="description" content="Średnie kursy walut obcych z tabeli A NBP (EUR, USD, CHF, GBP) oraz cena złota — codziennie aktualizowane zestawienie i wykresy historyczne.">
-  <meta name="theme-color" content="#f9f9f7">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kursy walut NBP i cena złota</title>
+  <meta name="description" content="Średnie kursy walut z tabeli A NBP i cena złota: aktualne notowania, interaktywne wykresy, przelicznik i historia.">
+  <meta name="theme-color" content="#07302d">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307302d'/%3E%3Cg fill='none' stroke='%238fe0cd' stroke-width='1.1'%3E%3Ccircle cx='21.2' cy='16.0' r='6'/%3E%3Ccircle cx='19.7' cy='19.7' r='6'/%3E%3Ccircle cx='16.0' cy='21.2' r='6'/%3E%3Ccircle cx='12.3' cy='19.7' r='6'/%3E%3Ccircle cx='10.8' cy='16.0' r='6'/%3E%3Ccircle cx='12.3' cy='12.3' r='6'/%3E%3Ccircle cx='16.0' cy='10.8' r='6'/%3E%3Ccircle cx='19.7' cy='12.3' r='6'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/Inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=$css_hash">
+  <style>$style_serii</style>
+  <script>
+    (function (r) {
+      var t = null;
+      try { t = localStorage.getItem("motyw"); } catch (e) {}
+      if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      r.dataset.theme = t;
+      r.classList.add("js");
+    })(document.documentElement);
+  </script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <a class="brand" href="#top">
-        <span class="brand-mark" aria-hidden="true">NBP</span>
-        <span class="brand-text">Kursy średnie</span>
+  <a class="skip" href="#notowania">Przejdź do notowań</a>
+
+  <header class="top">
+    <div class="wrap top-in">
+      <a class="brand" href="#start">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="21.2" cy="16.0" r="7.6"/><circle cx="19.7" cy="19.7" r="7.6"/><circle cx="16.0" cy="21.2" r="7.6"/><circle cx="12.3" cy="19.7" r="7.6"/><circle cx="10.8" cy="16.0" r="7.6"/><circle cx="12.3" cy="12.3" r="7.6"/><circle cx="16.0" cy="10.8" r="7.6"/><circle cx="19.7" cy="12.3" r="7.6"/></svg>
+        Kursy NBP
       </a>
-
-      <nav class="topnav" aria-label="Sekcje strony">
-        <a class="topnav-link is-active" href="#notowania">Notowania</a>
-        <a class="topnav-link" href="#przeglad">Przegląd</a>
-        <a class="topnav-link" href="#tabela">Tabela</a>
-        <a class="topnav-link" href="#zloto">Złoto</a>
-        <a class="topnav-link" href="#waluty">Waluty</a>
+      <nav class="nav" aria-label="Sekcje strony">
+        <a href="#notowania">Notowania</a>
+        <a href="#porownanie">Porównanie</a>
+        <a href="#tabela">Tabela</a>
+        <a href="#historia">Historia</a>
       </nav>
-
-      <div class="topbar-meta">
-        <span class="topbar-date mono">Tabela A · $data_notowania</span>
-        <a class="topbar-ext" href="$repo_url" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      <div class="top-act">
+        <button type="button" class="icon-btn" id="theme" aria-label="Przełącz ciemny motyw" aria-pressed="false">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 0 1 0 14z"/></svg>
+        </button>
+        <a class="repo" href="$repo_url" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
     </div>
   </header>
 
-  <section id="top" class="masthead">
-    <div class="container masthead-inner">
-      <div class="masthead-main">
-        <h1>Kursy walut NBP i cena złota</h1>
-        <p class="masthead-lead">
-          Średnie kursy walut obcych publikowane w tabeli A Narodowego Banku Polskiego oraz notowania ceny 1&nbsp;g złota próby 1000 w złotych polskich.
-        </p>
+  <section class="hero" id="start">
+    <canvas id="gilosz" aria-hidden="true"></canvas>
+    <div class="wrap hero-in">
+      <div class="hero-txt">
+        <h1>Kursy walut i&nbsp;cena złota</h1>
+        <p class="lead">Średnie kursy z&nbsp;tabeli A&nbsp;Narodowego Banku Polskiego i&nbsp;cena 1&nbsp;g złota, aktualizowane w&nbsp;każdy dzień roboczy.</p>
+        <p class="stamp">Notowanie z&nbsp;<time datetime="$data_notowania_iso">$data_notowania</time></p>
       </div>
-      <dl class="masthead-meta">
-        <div class="masthead-meta-item">
-          <dt>Ostatnia tabela</dt>
-          <dd class="mono">$data_notowania</dd>
+
+      <form class="conv" id="conv" aria-labelledby="conv-h" autocomplete="off">
+        <h2 id="conv-h">Przelicznik</h2>
+        <div class="conv-row">
+          <label class="sr" for="conv-in">Kwota</label>
+          <input id="conv-in" type="text" inputmode="decimal" value="100" maxlength="14">
+          <span class="conv-unit" data-slot="from"><select id="conv-sel" aria-label="Waluta">$opcje_walut</select></span>
         </div>
-        <div class="masthead-meta-item">
-          <dt>Zakres danych</dt>
-          <dd class="mono">$zakres_danych</dd>
+        <button type="button" class="conv-swap" id="conv-swap" aria-label="Zamień kierunek przeliczenia">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12M7 16l-3-3M7 16l3-3M13 16V4M13 4l-3 3M13 4l3 3"/></svg>
+        </button>
+        <div class="conv-row out">
+          <output id="conv-out" for="conv-in conv-sel"></output>
+          <span class="conv-unit" data-slot="to"><span id="conv-pln">PLN</span></span>
         </div>
-        <div class="masthead-meta-item">
-          <dt>Aktualizacja</dt>
-          <dd class="mono">$data_aktualizacji</dd>
-        </div>
-      </dl>
+        <p class="conv-note" id="conv-note"></p>
+      </form>
     </div>
   </section>
 
-  <main class="container main-content">
-    <!-- Unified Market Strip -->
-    <section id="notowania" class="block" aria-label="Najnowsze notowania">
-      <div class="market-strip">
-        $karty_kpi
+  <main class="wrap">
+    <section id="notowania" class="board card" aria-label="Notowania">
+      <div class="tiles" role="tablist" aria-label="Wybierz instrument">
+          $kafelki
+      </div>
+      <div class="board-panel" id="panel-wykres" role="tabpanel" aria-labelledby="tab-$pierwsza_seria">
+        <div class="board-head">
+          <div>
+            <h2 id="b-name"></h2>
+            <p class="board-move"><strong id="b-move"></strong> <span id="b-from"></span></p>
+          </div>
+          <div class="seg" data-range-group role="group" aria-label="Zakres dat">
+            <button type="button" data-range="1">1 mies.</button>
+            <button type="button" data-range="3">3 mies.</button>
+            <button type="button" data-range="6">6 mies.</button>
+            <button type="button" data-range="0">Całość</button>
+          </div>
+        </div>
+        <div class="chart" id="chart-main"></div>
+        <noscript><div class="nojs">$obrazy_zapasowe</div></noscript>
+        <div class="board-foot">
+          <dl class="stats">
+            <div><dt>Minimum</dt><dd id="s-min"></dd></div>
+            <div><dt>Maksimum</dt><dd id="s-max"></dd></div>
+            <div><dt>Średnia</dt><dd id="s-avg"></dd></div>
+            <div><dt>Sesje</dt><dd id="s-n"></dd></div>
+          </dl>
+          <p class="files"><a id="f-csv" href="dane/$pierwsza_seria.csv" download>Pobierz CSV</a><a id="f-png" href="wykresy/$pierwsza_seria.png" download>Pobierz wykres PNG</a></p>
+        </div>
       </div>
     </section>
 
-    <!-- Primary Overview Workbench -->
-    <section id="przeglad" class="block" aria-labelledby="h-przeglad">
-      <div class="panel">
-        <div class="panel-head">
-          <div>
-            <h2 id="h-przeglad">Przegląd historyczny</h2>
-            <p class="panel-sub">Porównanie przebiegu wszystkich śledzonych serii w pełnym oknie danych.</p>
+    <section id="porownanie" class="sec" aria-labelledby="h-por">
+      <div class="sec-head">
+        <div>
+          <h2 id="h-por">Porównanie</h2>
+          <p id="cmp-sum" aria-live="polite"></p>
+        </div>
+        <div class="ctrls">
+          <div class="seg" role="group" aria-label="Sposób porównania">
+            <button type="button" data-mode="pct" aria-pressed="true">Zmiana w %</button>
+            <button type="button" data-mode="pln" aria-pressed="false">Kurs w PLN</button>
           </div>
-          <div class="tabs" role="tablist" aria-label="Widok wykresu zbiorczego">
-            <button type="button" class="tab is-active" role="tab" aria-selected="true" data-overview-tab="levels">Kursy walut (PLN)</button>
-            <button type="button" class="tab" role="tab" aria-selected="false" data-overview-tab="percent">Zmiana względna (%)</button>
+          <div class="seg" data-range-group role="group" aria-label="Zakres dat">
+            <button type="button" data-range="1">1 mies.</button>
+            <button type="button" data-range="3">3 mies.</button>
+            <button type="button" data-range="6">6 mies.</button>
+            <button type="button" data-range="0">Całość</button>
           </div>
         </div>
-        <div class="panel-body">
-          $wykresy_glowne
-        </div>
+      </div>
+      <div class="card cmp">
+        <div class="legend" id="cmp-legend" role="group" aria-label="Pokaż lub ukryj serie"></div>
+        <div class="chart" id="chart-cmp"></div>
+        <noscript><div class="nojs"><img src="wykresy/zmiana_procentowa.png" alt="Wykres zmiany procentowej kursów i ceny złota"></div></noscript>
       </div>
     </section>
 
-    <!-- Financial Ledger Table -->
-    <section id="tabela" class="block" aria-labelledby="h-tabela">
-      <div class="panel">
-        <div class="panel-head">
-          <div>
-            <h2 id="h-tabela">Zestawienie kursów i statystyki okresu</h2>
-            <p class="panel-sub">Kliknij nagłówek kolumny, aby posortować. Kliknij kurs, aby skopiować wartość.</p>
-          </div>
-          <a class="text-link" href="$repo_url/tree/main/dane" target="_blank" rel="noopener noreferrer">Pobierz dane CSV ↗</a>
+    <section id="tabela" class="sec" aria-labelledby="h-tab">
+      <div class="sec-head">
+        <div>
+          <h2 id="h-tab">Tabela kursów</h2>
+          <p>Statystyki za cały okres $zakres_danych. Kliknij kurs, aby go skopiować.</p>
         </div>
-        <div class="table-scroll">
-          <table id="rates-table">
-            <thead>
-              <tr>
-                <th scope="col">Instrument</th>
-                <th scope="col">Data</th>
-                <th scope="col" class="num sortable" data-sort-col="2" data-sort-type="num">Kurs / cena</th>
-                <th scope="col" class="num sortable" data-sort-col="3" data-sort-type="num">Zmiana (PLN)</th>
-                <th scope="col" class="num sortable" data-sort-col="4" data-sort-type="num">Zmiana (%)</th>
-                <th scope="col" class="range-col">Pozycja w zakresie okresu</th>
-                <th scope="col" class="num sortable" data-sort-col="6" data-sort-type="num">Średnia</th>
-                <th scope="col" class="num sortable" data-sort-col="7" data-sort-type="num">Sesje</th>
-              </tr>
-            </thead>
-            <tbody>
+      </div>
+      <div class="card scroll">
+        <table class="rates" id="rates-table">
+          <thead>
+            <tr>
+              <th scope="col"><button type="button" data-sort="0">Instrument</button></th>
+              <th scope="col" class="num"><button type="button" data-sort="1">Kurs</button></th>
+              <th scope="col" class="num"><button type="button" data-sort="2">Zmiana dzienna</button></th>
+              <th scope="col"><button type="button" data-sort="3">Zakres w okresie</button></th>
+              <th scope="col" class="num"><button type="button" data-sort="4">Średnia</button></th>
+              <th scope="col" class="num">Notowanie z</th>
+              <th scope="col" class="num"><button type="button" data-sort="6">Sesje</button></th>
+              <th scope="col"><span class="sr">Plik</span></th>
+            </tr>
+          </thead>
+          <tbody>
               $wiersze_tabeli
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="historia" class="sec" aria-labelledby="h-his">
+      <div class="sec-head">
+        <div>
+          <h2 id="h-his">Ostatnie notowania</h2>
+          <p>Strzałka pokazuje kierunek zmiany względem poprzedniej sesji.</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="scroll" tabindex="0" role="region" aria-labelledby="h-his">
+          <table class="hist">
+            <thead><tr><th scope="col">Data</th>$naglowki_historii</tr></thead>
+            <tbody>
+              $wiersze_historii
             </tbody>
           </table>
         </div>
-      </div>
-    </section>
-
-    <!-- Gold Dedicated Section -->
-    $sekcja_zlota
-
-    <!-- Individual Currencies Grid -->
-    <section id="waluty" class="block" aria-labelledby="h-waluty">
-      <div class="section-bar">
-        <div>
-          <h2 id="h-waluty">Szczegółowe wykresy walut</h2>
-          <p class="panel-sub">Notowania dzienne za cały okres wraz ze średnią oraz ekstremami.</p>
-        </div>
-        <div class="tabs" role="group" aria-label="Filtruj waluty">
-          <button type="button" class="tab is-active" data-filter-currency="all" aria-pressed="true">Wszystkie</button>
-          $przyciski_filtrow
-        </div>
-      </div>
-      <div id="currency-grid" class="currency-grid">
-        $wykresy_walut
+        <button type="button" class="more" id="more" data-total="$liczba_sesji" aria-expanded="false">Pokaż więcej sesji ($liczba_sesji)</button>
       </div>
     </section>
   </main>
 
-  <footer class="footer">
-    <div class="container footer-inner">
-      <p>
-        Źródło danych: <a href="https://api.nbp.pl/" target="_blank" rel="noopener noreferrer">Narodowy Bank Polski (API NBP)</a>
-        · Tabela A oraz ceny złota · Serie: <span class="mono">$liczba_serii</span>.
-      </p>
-      <div class="footer-links">
-        <a href="$repo_url" target="_blank" rel="noopener noreferrer">Repozytorium</a>
-        <a href="$repo_url/blob/main/docs/kosztorys.md" target="_blank" rel="noopener noreferrer">Kosztorys chmurowy</a>
-        <a href="$repo_url/blob/main/notebooks/analiza_kursow.ipynb" target="_blank" rel="noopener noreferrer">Notatnik Colab</a>
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <div>
+        <p>Dane: <a href="https://api.nbp.pl/" target="_blank" rel="noopener noreferrer">API Narodowego Banku Polskiego</a>. Strona zaktualizowana $data_aktualizacji.</p>
+        <p class="dim">Projekt studencki, niezależny od NBP. Gilosz w&nbsp;nagłówku jest rysowany z&nbsp;notowań na tej stronie.</p>
       </div>
+      <nav aria-label="Materiały projektu">
+        <a href="$repo_url" target="_blank" rel="noopener noreferrer">Repozytorium</a>
+        <a href="$repo_url/blob/main/docs/kosztorys.md" target="_blank" rel="noopener noreferrer">Kosztorys</a>
+        <a href="$repo_url/blob/main/notebooks/analiza_kursow.ipynb" target="_blank" rel="noopener noreferrer">Notatnik analizy</a>
+      </nav>
     </div>
   </footer>
 
-  <!-- Full-resolution PNG viewer -->
-  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="lightbox-title">
-    <div class="lightbox-dialog">
-      <div class="lightbox-header">
-        <span id="lightbox-title" class="lightbox-title">Wykres</span>
-        <button id="lightbox-close" type="button" class="lightbox-close" aria-label="Zamknij">Zamknij (Esc)</button>
-      </div>
-      <div class="lightbox-stage">
-        <img id="lightbox-img" src="" alt="">
-      </div>
-    </div>
-  </div>
-
-  <!-- Subtle copy toast -->
-  <div id="copy-toast" class="copy-toast" role="status" aria-live="polite"></div>
-
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="application/json" id="dane">$dane_json</script>
   <script src="app.js?v=$js_hash" defer></script>
 </body>
 </html>
