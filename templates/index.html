@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kursy walut NBP i cena złota</title>
+  <meta name="description" content="Automatycznie aktualizowane średnie kursy walut NBP (tabela A) oraz cena złota z wykresami historycznymi.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="container">
+      <div class="hero-top">
+        <div>
+          <p class="eyebrow">Bezserwerowy potok danych · NBP API → GitHub Actions → GitHub Pages</p>
+          <h1>Kursy walut NBP i cena złota</h1>
+          <p class="subtitle">
+            Średnie kursy walut obcych z tabeli A oraz cena 1&nbsp;g złota (próby 1000)
+            Narodowego Banku Polskiego, aktualizowane automatycznie w dni robocze.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-light" href="$repo_url" target="_blank" rel="noopener noreferrer">Repozytorium GitHub</a>
+          <a class="btn btn-outline" href="https://api.nbp.pl/" target="_blank" rel="noopener noreferrer">API NBP</a>
+        </div>
+      </div>
+      <div class="meta-bar" aria-label="Informacje o aktualizacji">
+        <div class="meta-item">
+          <span class="meta-label">Ostatnie notowanie NBP</span>
+          <strong class="meta-value">$data_notowania</strong>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Zakres danych</span>
+          <strong class="meta-value">$zakres_danych</strong>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Aktualizacja strony</span>
+          <strong class="meta-value">$data_aktualizacji</strong>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Śledzone serie</span>
+          <strong class="meta-value">$liczba_serii</strong>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="section" aria-labelledby="sec-kpi">
+      <div class="section-head">
+        <h2 id="sec-kpi">Najnowsze notowania</h2>
+        <p class="section-desc">Ostatni opublikowany kurs średni oraz zmiana względem poprzedniego dnia notowań.</p>
+      </div>
+      <div class="kpi-grid">
+        $karty_kpi
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="sec-tabela">
+      <div class="section-head">
+        <h2 id="sec-tabela">Tabela ostatnich kursów i statystyki okresu</h2>
+        <p class="section-desc">Wartości podane w złotych polskich (PLN). Zmiany przekraczające ±1% dziennie są dodatkowo wyróżnione.</p>
+      </div>
+      <div class="card table-card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Instrument</th>
+                <th scope="col">Ostatnia data</th>
+                <th scope="col" class="num">Ostatni kurs / cena</th>
+                <th scope="col" class="num">Zmiana dzienna</th>
+                <th scope="col" class="num">Zmiana dzienna (%)</th>
+                <th scope="col" class="num">Minimum</th>
+                <th scope="col" class="num">Maksimum</th>
+                <th scope="col" class="num">Średnia</th>
+                <th scope="col" class="num">Notowania</th>
+              </tr>
+            </thead>
+            <tbody>
+              $wiersze_tabeli
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="sec-przeglad">
+      <div class="section-head">
+        <h2 id="sec-przeglad">Wykresy zbiorcze za cały okres</h2>
+        <p class="section-desc">Porównanie poziomów kursów głównych walut oraz względnej zmiany procentowej wszystkich instrumentów od początku obserwacji.</p>
+      </div>
+      <div class="charts-overview">
+        $wykresy_glowne
+      </div>
+    </section>
+
+    $sekcja_zlota
+
+    <section class="section" aria-labelledby="sec-szczegoly">
+      <div class="section-head">
+        <h2 id="sec-szczegoly">Szczegółowe wykresy walut</h2>
+        <p class="section-desc">Przebieg notowań z zaznaczoną średnią, minimum, maksimum i ostatnią wartością.</p>
+      </div>
+      <div class="charts-grid">
+        $wykresy_walut
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p>
+        Źródło danych: <a href="https://api.nbp.pl/" target="_blank" rel="noopener noreferrer">Narodowy Bank Polski (API NBP)</a>
+        — Tabela A średnich kursów walut obcych oraz notowania cen złota.
+      </p>
+      <p class="footer-muted">
+        Strona wygenerowana automatycznie przez <code>scripts/generate_site.py</code> ·
+        <a href="$repo_url/tree/main/dane" target="_blank" rel="noopener noreferrer">Surowe pliki CSV</a>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>
