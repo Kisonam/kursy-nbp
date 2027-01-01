@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import html
 import shutil
 import sys
@@ -582,6 +583,11 @@ def _buduj_wiersze_tabeli(serie: Sequence[SeriaDanych]) -> str:
     return "\n              ".join(wiersze)
 
 
+def _hash_pliku(sciezka: Path) -> str:
+    """Krótki skrót SHA-256 pliku do unieważniania pamięci podręcznej przeglądarki (?v=...)."""
+    return hashlib.sha256(sciezka.read_bytes()).hexdigest()[:8]
+
+
 def _buduj_panel_wykresu_serii(seria: SeriaDanych, sciezka_rel: str, alt: str, lazy: bool = True) -> str:
     loading_attr = ' loading="lazy"' if lazy else ""
     zmiana_proc_txt, klasa_chg, _ = formatuj_zmiane_procentowa(seria.zmiana_procentowa)
@@ -636,30 +642,32 @@ def generuj_strone(
     if waluty:
         plik_waluty = katalog_wykresow / "waluty_wszystkie.png"
         rysuj_wykres_walut(waluty, plik_waluty)
+        src_waluty = f"wykresy/waluty_wszystkie.png?v={_hash_pliku(plik_waluty)}"
         kody_walut = ", ".join(s.kod for s in waluty)
         wykresy_glowne_html.append(
             '<div class="overview-pane" data-overview-pane="levels">\n'
             '            <div class="overview-bar">\n'
             f'              <span class="overview-note">Średnie kursy NBP (Tabela A) w PLN · {html.escape(kody_walut)}</span>\n'
-            f'              <button type="button" class="zoom-action" data-zoom-src="wykresy/waluty_wszystkie.png" data-zoom-title="Kursy średnie walut NBP ({html.escape(kody_walut)})">Powiększ ⤢</button>\n'
+            f'              <button type="button" class="zoom-action" data-zoom-src="{src_waluty}" data-zoom-title="Kursy średnie walut NBP ({html.escape(kody_walut)})">Powiększ ⤢</button>\n'
             '            </div>\n'
-            f'            <button type="button" class="chart-trigger" data-zoom-src="wykresy/waluty_wszystkie.png" data-zoom-title="Kursy średnie walut NBP ({html.escape(kody_walut)})">\n'
-            f'              <img class="chart-img" src="wykresy/waluty_wszystkie.png" alt="Wykres średnich kursów walut NBP: {html.escape(kody_walut)}">\n'
+            f'            <button type="button" class="chart-trigger" data-zoom-src="{src_waluty}" data-zoom-title="Kursy średnie walut NBP ({html.escape(kody_walut)})">\n'
+            f'              <img class="chart-img" src="{src_waluty}" alt="Wykres średnich kursów walut NBP: {html.escape(kody_walut)}">\n'
             '            </button>\n'
             '          </div>'
         )
 
     plik_zmiany = katalog_wykresow / "zmiana_procentowa.png"
     rysuj_wykres_zmian_procentowych(serie, plik_zmiany)
+    src_zmiany = f"wykresy/zmiana_procentowa.png?v={_hash_pliku(plik_zmiany)}"
     ukryj_procent = " hidden" if waluty else ""
     wykresy_glowne_html.append(
         f'<div class="overview-pane" data-overview-pane="percent"{ukryj_procent}>\n'
         '            <div class="overview-bar">\n'
         '              <span class="overview-note">Skumulowana zmiana procentowa od pierwszego notowania (0% = początek okresu)</span>\n'
-        '              <button type="button" class="zoom-action" data-zoom-src="wykresy/zmiana_procentowa.png" data-zoom-title="Zmiana procentowa od początku okresu (waluty i złoto)">Powiększ ⤢</button>\n'
+        f'              <button type="button" class="zoom-action" data-zoom-src="{src_zmiany}" data-zoom-title="Zmiana procentowa od początku okresu (waluty i złoto)">Powiększ ⤢</button>\n'
         '            </div>\n'
-        '            <button type="button" class="chart-trigger" data-zoom-src="wykresy/zmiana_procentowa.png" data-zoom-title="Zmiana procentowa od początku okresu (waluty i złoto)">\n'
-        '              <img class="chart-img" src="wykresy/zmiana_procentowa.png" alt="Wykres zmiany procentowej kursów walut i złota NBP">\n'
+        f'            <button type="button" class="chart-trigger" data-zoom-src="{src_zmiany}" data-zoom-title="Zmiana procentowa od początku okresu (waluty i złoto)">\n'
+        f'              <img class="chart-img" src="{src_zmiany}" alt="Wykres zmiany procentowej kursów walut i złota NBP">\n'
         '            </button>\n'
         '          </div>'
     )
@@ -668,6 +676,7 @@ def generuj_strone(
     if zloto is not None:
         plik_zloto = katalog_wykresow / f"{zloto.klucz}.png"
         rysuj_wykres_pojedynczy(zloto, plik_zloto, szeroki=True)
+        src_zloto = f"wykresy/{html.escape(zloto.klucz)}.png?v={_hash_pliku(plik_zloto)}"
         zmiana_z_txt, klasa_z, _ = formatuj_zmiane_procentowa(zloto.zmiana_procentowa)
         ostatnia_z = f"{formatuj_liczbe(zloto.ostatnia_wartosc, zloto.miejsca)} {zloto.jednostka}"
         sekcja_zlota_html = (
@@ -681,12 +690,12 @@ def generuj_strone(
             '          <div class="chart-panel-right">\n'
             f'            <span class="chart-stat">{html.escape(ostatnia_z)}</span>\n'
             f'            <span class="chg {klasa_z}">{html.escape(zmiana_z_txt)}</span>\n'
-            f'            <button type="button" class="zoom-action" data-zoom-src="wykresy/{html.escape(zloto.klucz)}.png" data-zoom-title="{html.escape(zloto.nazwa)}">Powiększ ⤢</button>\n'
+            f'            <button type="button" class="zoom-action" data-zoom-src="{src_zloto}" data-zoom-title="{html.escape(zloto.nazwa)}">Powiększ ⤢</button>\n'
             '          </div>\n'
             '        </div>\n'
             '        <div class="panel-body">\n'
-            f'          <button type="button" class="chart-trigger" data-zoom-src="wykresy/{html.escape(zloto.klucz)}.png" data-zoom-title="{html.escape(zloto.nazwa)}">\n'
-            f'            <img class="chart-img" src="wykresy/{html.escape(zloto.klucz)}.png" alt="Wykres ceny 1 g złota NBP za cały okres" loading="lazy">\n'
+            f'          <button type="button" class="chart-trigger" data-zoom-src="{src_zloto}" data-zoom-title="{html.escape(zloto.nazwa)}">\n'
+            f'            <img class="chart-img" src="{src_zloto}" alt="Wykres ceny 1 g złota NBP za cały okres" loading="lazy">\n'
             '          </button>\n'
             '        </div>\n'
             '      </article>\n'
@@ -698,6 +707,7 @@ def generuj_strone(
     for s in waluty:
         plik_waluty = katalog_wykresow / f"{s.klucz}.png"
         rysuj_wykres_pojedynczy(s, plik_waluty, szeroki=False)
+        src_serii = f"wykresy/{s.klucz}.png?v={_hash_pliku(plik_waluty)}"
         przyciski_filtrow_html.append(
             f'<button type="button" class="tab" data-filter-currency="{html.escape(s.klucz)}" aria-pressed="false">'
             f"{html.escape(s.kod)}</button>"
@@ -705,7 +715,7 @@ def generuj_strone(
         wykresy_walut_html.append(
             _buduj_panel_wykresu_serii(
                 s,
-                f"wykresy/{s.klucz}.png",
+                src_serii,
                 f"Wykres kursu średniego {s.kod} ({s.nazwa}) w PLN",
                 lazy=True,
             )
@@ -713,12 +723,16 @@ def generuj_strone(
 
     katalog_szablonow = Path(katalog_szablonow)
     szablon = Template((katalog_szablonow / "index.html").read_text(encoding="utf-8"))
+    css_hash = _hash_pliku(katalog_szablonow / "style.css") if (katalog_szablonow / "style.css").exists() else "1"
+    js_hash = _hash_pliku(katalog_szablonow / "app.js") if (katalog_szablonow / "app.js").exists() else "1"
 
     najstarsza_data = min(s.pierwsza_data for s in serie)
     najnowsza_data = max(s.ostatnia_data for s in serie)
 
     tresc_html = szablon.substitute(
         repo_url=html.escape(repo_url.rstrip("/")),
+        css_hash=css_hash,
+        js_hash=js_hash,
         data_notowania=html.escape(najnowsza_data.isoformat()),
         zakres_danych=html.escape(f"{najstarsza_data.isoformat()} – {najnowsza_data.isoformat()}"),
         data_aktualizacji=html.escape(aktualny_czas_pl()),
